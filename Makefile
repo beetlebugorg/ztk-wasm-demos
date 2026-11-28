@@ -14,7 +14,14 @@ rust:
 	mkdir -p dist
 	for app in hello sheet vector; do cp $(RUST_OUT)/$$app.wasm dist/rust-$$app.wasm; done
 
+# The target wasm-unknown has no WASI import. The conservative collector
+# frees memory: the default of the target does not.
+go:
+	mkdir -p dist
+	cd go && for app in hello sheet; do \
+		tinygo build -target=wasm-unknown -gc=conservative -opt=z -no-debug -o ../dist/go-$$app.wasm ./$$app || exit 1; done
+
 test:
 	tests/run.sh
 
-.PHONY: all rust test
+.PHONY: all rust go test

@@ -72,10 +72,19 @@ proc host::start {file} {
     set opts [list -imports {env {tk_eval host::tk_eval tk_result host::tk_result tk_log host::tk_log}}]
     # A module from a WASI toolchain gets the WASI imports. They have no
     # folder, no clock, and no arguments.
+    set wasi 0
     foreach {mod name kind type} [ztcl::wasm imports $m] {
-        if {$mod eq "wasi_snapshot_preview1"} { lappend opts -wasi {}; break }
+        if {$mod eq "wasi_snapshot_preview1"} { set wasi 1 }
     }
+    if {$wasi} { lappend opts -wasi {} }
     set inst [ztcl::wasm instantiate $m {*}$opts]
+    # The engine calls _initialize of a WASI module. A module with no WASI
+    # import can also have it, for the setup of its runtime.
+    if {!$wasi} {
+        foreach {name kind type} [ztcl::wasm exports $m] {
+            if {$name eq "_initialize"} { call _initialize }
+        }
+    }
     call app_init
 }
 
