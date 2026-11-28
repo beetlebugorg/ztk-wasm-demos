@@ -80,6 +80,9 @@ pub extern "C" fn app_init() {
             v.free();
             Font::new("Helvetica", 9, false).free();
         });
+        // The timer fires in `update`, while the module runs. The host
+        // runs its callback after this closure returns.
+        tk::after(0, move || out.set("deferred"));
         tk::update();
         out.set("window");
     });

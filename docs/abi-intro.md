@@ -29,7 +29,7 @@ An app is a core WebAssembly module with one linear memory. No Tcl text goes fro
 ## Rules
 
 1. A handle is a number from the host. The app has no path name of a widget. `destroy` frees the handle of a widget and of each widget in it. An item handle is valid for its canvas.
-2. The host does not enter the module two times. An event that fires while the module runs (for example from `update`) waits in the event queue until the module returns.
+2. The host does not enter the module two times. An event that fires while the module runs (for example from `update`) waits in a queue of the host until the module returns.
 3. The `event_*` functions give the fields of the event of the callback that runs.
 4. The host writes only into the buffer of a result. The module owns its memory, so the interface needs no `alloc` export.
 5. An error of Tk in a function writes a line to the standard error of the host. The function then gives 0 or an empty value.

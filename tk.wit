@@ -31,7 +31,7 @@
 // `app_event` with that number for a command, a binding, or a timer. The
 // module reads the fields of the event with the `event-*` functions.
 // The host does not enter the module two times: an event that fires while
-// the module runs waits in the event queue.
+// the module runs waits until the module returns.
 //
 // A handle is a number that the host gives. The module has no path name of
 // a widget. `destroy` frees the handle of a widget and of each widget in it.

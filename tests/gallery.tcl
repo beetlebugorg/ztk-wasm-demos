@@ -46,7 +46,10 @@ click [w timer]
 wait 200
 check "a timer runs one time, and a canceled timer does not run" [out] timer
 click [w window]
-check "a toplevel is a second window" [list [out] [wm title [w second]]] {window Second}
+check "a toplevel is a second window" [wm title [w second]] Second
+# The app sets "window" after `update`. The timer of `update` sets
+# "deferred" after the callback returns.
+check "an event that fires while the module runs waits for its return" [out] deferred
 check "the window has its size" [lindex [split [wm geometry [w second]] +] 0] 260x120
 [w close] invoke
 update

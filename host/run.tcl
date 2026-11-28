@@ -18,6 +18,7 @@ namespace eval host {
     variable kept ""       ;# the full text of the last string result
     variable depth 0       ;# the count of calls of the module that are in progress
     variable ev {}         ;# the fields of the event: x y rootx rooty button delta key
+    variable queue {}      ;# the events that wait for the return of the module
     variable calls 0       ;# the count of calls of the imports
     variable ids {}        ;# the name of set-id -> the path of the widget
     variable item_ids      ;# (path of the canvas, name of item-set-id) -> the item
@@ -97,23 +98,28 @@ proc host::fail {name msg} {
 }
 
 # Calls an export. The depth count shows that the module is running.
+# After the module returns, the events of the queue run.
 proc host::run {name args} {
-    variable inst; variable depth
+    variable inst; variable depth; variable queue
     incr depth
     set code [catch {ztcl::wasm call $inst $name {*}$args} r opts]
     incr depth -1
     if {$code} { puts stderr "$name: $r" }
+    while {$depth == 0 && [llength $queue]} {
+        set queue [lassign $queue next]
+        event {*}$next
+    }
     return -options $opts $r
 }
 
 # The script of each binding and timer of the app. It keeps the fields
 # of the event and calls app_event with the callback. An event that
-# fires while the module runs waits in the event queue: the module is
-# never entered two times.
+# fires while the module runs (for example in `update`) goes into a
+# queue: the module is never entered two times.
 proc host::event {cb args} {
-    variable depth; variable ev
+    variable depth; variable ev; variable queue
     if {$depth > 0} {
-        after 0 [list host::event $cb {*}$args]
+        lappend queue [list $cb {*}$args]
         return
     }
     set ev $args
