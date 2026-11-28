@@ -1,2 +1,4 @@
 rust/target/
 js/quickjs/
+js/build/
+dist/js-*.wasm

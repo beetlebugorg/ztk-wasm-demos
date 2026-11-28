@@ -18,10 +18,13 @@ rust:
 # frees memory: the default of the target does not.
 go:
 	mkdir -p dist
-	cd go && for app in hello sheet; do \
+	cd go && for app in hello sheet vector; do \
 		tinygo build -target=wasm-unknown -gc=conservative -opt=z -no-debug -o ../dist/go-$$app.wasm ./$$app || exit 1; done
+
+js:
+	js/build.sh
 
 test:
 	tests/run.sh
 
-.PHONY: all rust go test
+.PHONY: all rust go js test
