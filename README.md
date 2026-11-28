@@ -12,7 +12,7 @@ The limits:
 
 - The app builds its widgets with Tk command text (`button .b -text Go`). The bindings do not wrap each widget in a type of the language.
 - The checks ran headless (`ztk --headless`) on x86-64 Linux, where the engine uses its JIT. No check ran a window on a display, and no check ran on a second platform.
-- The runtime was a build of ztk 1.0.0-beta.3 from source. The doc of `ztcl::wasm` says that the module comes in the next release. A check of the Homebrew package was not made.
+- The runtime was a build of ztk 1.0.0-beta.3 from source. The released ztk 1.0.0-beta.3 binary for x86-64 Linux also runs each check (144 pass). No check ran the Homebrew formula itself.
 - The JavaScript apps are the scripts plus the QuickJS engine in one module of 0.9 MB. The module is not in the repository: `make js` builds it.
 - The ABI rule for an event that fires while the module runs (rule 2 of [docs/abi.md](docs/abi.md)) has no check: no app causes that case.
 - [NOTES.md](NOTES.md) has the gaps of ztk and `ztcl::wasm` that this work found.
