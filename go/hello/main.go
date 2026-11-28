@@ -6,15 +6,17 @@ import "ztkdemo/tk"
 
 //go:wasmexport app_init
 func appInit() {
-	tk.Eval("wm title . {Hello from Go}")
-	tk.Eval("label .msg -text {Type a name.}")
-	tk.Eval("entry .name -width 24")
-	greet := tk.On(func(args []string) {
-		name := tk.Eval(".name get")
-		tk.Eval(".msg configure -text " + tk.Quote("Hello, "+name+", from Go!"))
-	})
-	tk.Eval("button .greet -text Greet -command {" + greet + "}")
-	tk.Eval("pack .msg .name .greet -padx 16 -pady 8")
+	root := tk.Root()
+	root.SetTitle("Hello from Go")
+	msg := tk.NewLabel(root, tk.Opts{ID: "msg", Text: "Type a name."})
+	name := tk.NewEntry(root, tk.Opts{ID: "name", Width: 24})
+	greet := tk.NewButton(root, tk.Opts{ID: "greet", Text: "Greet", Command: func() {
+		msg.SetText("Hello, " + name.Get() + ", from Go!")
+	}})
+	pad := tk.Pack{PadX: 16, PadY: 8}
+	msg.Pack(pad)
+	name.Pack(pad)
+	greet.Pack(pad)
 }
 
 func main() {}

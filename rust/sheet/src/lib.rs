@@ -5,12 +5,13 @@
 //! The parser is a recursive descent parser that computes the value as it
 //! reads. A cell name computes the value of that cell first. A mark for
 //! each cell finds a cycle: a cell that is in progress gives `#CYCLE`.
-//! Each edit computes each cell again, and the app sends a command only
-//! for a cell whose text changed.
+//! Each edit computes each cell again, and the app updates only the items
+//! of the cells whose text changed.
 
 pub use tk::app_event;
 use std::cell::RefCell;
 use std::rc::Rc;
+use tk::{rgb, Anchor, Canvas, Color, Entry, EventKind, Fill, Frame, Item, Label, Pack, Side};
 
 const COLS: usize = 8;
 const ROWS: usize = 12;
@@ -33,6 +34,17 @@ struct Sheet {
     mark: Vec<u8>,      // 0: not computed, 1: in progress, 2: done
     shown: Vec<String>, // the text that the canvas shows
     cur: usize,         // the active cell
+    ui: Ui,
+}
+
+/// The widgets and the canvas items of the window.
+struct Ui {
+    grid: Canvas,
+    cells: Vec<Item>, // the text item of each cell
+    sel: Item,        // the frame of the active cell
+    cell: Label,      // the name of the active cell
+    formula: Entry,   // the formula bar
+    status: Label,
 }
 
 fn name(i: usize) -> String {
@@ -183,7 +195,7 @@ impl Parser<'_> {
 }
 
 impl Sheet {
-    fn new() -> Sheet {
+    fn new(ui: Ui) -> Sheet {
         let n = COLS * ROWS;
         Sheet {
             raw: vec![String::new(); n],
@@ -191,6 +203,7 @@ impl Sheet {
             mark: vec![0; n],
             shown: vec![String::new(); n],
             cur: 0,
+            ui,
         }
     }
 
@@ -226,7 +239,6 @@ impl Sheet {
     /// Computes each cell again and updates the text items that changed.
     fn recalc(&mut self) {
         self.mark.iter_mut().for_each(|m| *m = 0);
-        let mut script = String::new();
         for i in 0..COLS * ROWS {
             let v = self.compute(i);
             let (text, right) = match &v {
@@ -238,17 +250,10 @@ impl Sheet {
             if text == self.shown[i] { continue; }
             let (col, row) = ((i % COLS) as i32, (i / COLS) as i32);
             let y = HH + row * RH + RH / 2;
-            let (x, anchor) = if right { (HW + (col + 1) * CW - 6, "e") } else { (HW + col * CW + 6, "w") };
-            let fill = if matches!(v, Value::Err(_)) { "#dc2626" } else { "#111827" };
-            let tag = name(i);
-            script += &format!(
-                ".grid coords t_{tag} {x} {y}\n.grid itemconfigure t_{tag} -anchor {anchor} -fill {fill} -text {}\n",
-                tk::quote(&text)
-            );
+            let (x, anchor) = if right { (HW + (col + 1) * CW - 6, Anchor::E) } else { (HW + col * CW + 6, Anchor::W) };
+            let fill = if matches!(v, Value::Err(_)) { rgb(0xdc2626) } else { rgb(0x111827) };
+            self.ui.cells[i].set_coords(&[x as f64, y as f64]).anchor(anchor).fill(fill).text(&text);
             self.shown[i] = text;
-        }
-        if !script.is_empty() {
-            tk::eval(&script);
         }
     }
 
@@ -257,27 +262,26 @@ impl Sheet {
     fn select(&mut self, i: usize) {
         self.cur = i;
         let (col, row) = ((i % COLS) as i32, (i / COLS) as i32);
-        let (x, y) = (HW + col * CW, HH + row * RH);
-        tk::eval(&format!(
-            ".grid coords sel {x} {y} {} {}\n.bar.cell configure -text {}\n.bar.formula delete 0 end\n.bar.formula insert 0 {}\n.bar.formula selection range 0 end\n.bar.formula icursor end\nfocus .bar.formula",
-            x + CW, y + RH, name(i), tk::quote(&self.raw[i])
-        ));
-        self.status();
-    }
-
-    fn status(&self) {
-        let text = match &self.val[self.cur] {
-            Value::Empty => format!("{} is empty", name(self.cur)),
-            Value::Num(n) => format!("{} = {}", name(self.cur), format_num(*n)),
-            Value::Text(t) => format!("{} = {}", name(self.cur), t),
-            Value::Err(e) => format!("{} = {}", name(self.cur), e),
+        let (x, y) = ((HW + col * CW) as f64, (HH + row * RH) as f64);
+        let ui = &self.ui;
+        ui.sel.set_coords(&[x, y, x + CW as f64, y + RH as f64]);
+        ui.cell.text(&name(i));
+        ui.formula.set(&self.raw[i]);
+        ui.formula.select(0, -1);
+        ui.formula.cursor(-1);
+        ui.formula.focus();
+        let status = match &self.val[i] {
+            Value::Empty => format!("{} is empty", name(i)),
+            Value::Num(n) => format!("{} = {}", name(i), format_num(*n)),
+            Value::Text(t) => format!("{} = {}", name(i), t),
+            Value::Err(e) => format!("{} = {}", name(i), e),
         };
-        tk::eval(&format!(".status configure -text {}", tk::quote(&text)));
+        ui.status.text(&status);
     }
 
     /// Stores the text of the formula bar in the active cell.
     fn commit(&mut self) {
-        self.raw[self.cur] = tk::eval(".bar.formula get");
+        self.raw[self.cur] = self.ui.formula.get();
         self.recalc();
     }
 
@@ -289,41 +293,48 @@ impl Sheet {
     }
 }
 
-/// Draws the grid, the headers, one text item for each cell, and the frame
-/// of the active cell.
-fn build() {
+/// Makes the widgets: the formula bar, the canvas with the grid, the
+/// headers, one text item for each cell, and the frame of the active cell.
+fn build() -> Ui {
     let (w, h) = (HW + COLS as i32 * CW, HH + ROWS as i32 * RH);
-    let mut s = String::from("wm title . Spreadsheet\nframe .bar\nlabel .bar.cell -width 4 -text A1\nentry .bar.formula\n");
-    s += "pack .bar.cell -side left -padx 4\npack .bar.formula -side left -fill x -expand 1\n";
-    s += &format!("canvas .grid -width {w} -height {h} -background white -highlightthickness 0\n");
-    s += "label .status -anchor w\npack .bar -fill x -padx 6 -pady 6\npack .grid -padx 6\npack .status -fill x -padx 6 -pady 4\n";
-    s += &format!(".grid create rectangle 0 0 {w} {HH} -fill #f4f5f7 -outline {{}}\n");
-    s += &format!(".grid create rectangle 0 0 {HW} {h} -fill #f4f5f7 -outline {{}}\n");
+    let (header, line, header_text) = (rgb(0xf4f5f7), rgb(0xd5d9e0), rgb(0x5b6472));
+    let root = tk::root().title("Spreadsheet");
+    let bar = Frame::new(root);
+    let cell = Label::new(bar).width(4).text("A1").id("cell");
+    let formula = Entry::new(bar).id("formula");
+    cell.pack(Pack { side: Side::Left, padx: 4, ..Pack::default() });
+    formula.pack(Pack { side: Side::Left, fill: Fill::X, expand: true, ..Pack::default() });
+    let grid = Canvas::new(root).width(w).height(h).background(rgb(0xffffff)).highlightthickness(0).id("grid");
+    let status = Label::new(root).anchor(Anchor::W).id("status");
+    bar.pack(Pack { fill: Fill::X, padx: 6, pady: 6, ..Pack::default() });
+    grid.pack(Pack { padx: 6, ..Pack::default() });
+    status.pack(Pack { fill: Fill::X, padx: 6, pady: 4, ..Pack::default() });
+
+    grid.create_rect(0, 0, w, HH).fill(header).outline(Color::NONE);
+    grid.create_rect(0, 0, HW, h).fill(header).outline(Color::NONE);
     for c in 0..=COLS as i32 {
         let x = HW + c * CW;
-        s += &format!(".grid create line {x} 0 {x} {h} -fill #d5d9e0\n");
+        grid.create_line(&[x as f64, 0.0, x as f64, h as f64]).fill(line);
         if c < COLS as i32 {
-            s += &format!(".grid create text {} {} -text {} -fill #5b6472\n", x + CW / 2, HH / 2, (b'A' + c as u8) as char);
+            let letter = ((b'A' + c as u8) as char).to_string();
+            grid.create_text(x + CW / 2, HH / 2, &letter).fill(header_text);
         }
     }
     for r in 0..=ROWS as i32 {
         let y = HH + r * RH;
-        s += &format!(".grid create line 0 {y} {w} {y} -fill #d5d9e0\n");
+        grid.create_line(&[0.0, y as f64, w as f64, y as f64]).fill(line);
         if r < ROWS as i32 {
-            s += &format!(".grid create text {} {} -text {} -fill #5b6472\n", HW / 2, y + RH / 2, r + 1);
+            grid.create_text(HW / 2, y + RH / 2, &(r + 1).to_string()).fill(header_text);
         }
     }
-    for i in 0..COLS * ROWS {
-        s += &format!(".grid create text 0 0 -tags t_{}\n", name(i));
-    }
-    s += ".grid create rectangle 0 0 0 0 -outline #2563eb -width 2 -tags sel\n";
-    tk::eval(&s);
+    let cells = (0..COLS * ROWS).map(|i| grid.create_text(0, 0, "").id(&name(i))).collect();
+    let sel = grid.create_rect(0, 0, 0, 0).outline(rgb(0x2563eb)).width(2.0).id("sel");
+    Ui { grid, cells, sel, cell, formula, status }
 }
 
 #[no_mangle]
 pub extern "C" fn app_init() {
-    build();
-    let sheet = Rc::new(RefCell::new(Sheet::new()));
+    let sheet = Rc::new(RefCell::new(Sheet::new(build())));
     let start = [
         ("A1", "Item"), ("B1", "Qty"), ("C1", "Price"), ("D1", "Total"),
         ("A2", "Pens"), ("B2", "12"), ("C2", "1.5"), ("D2", "=B2*C2"),
@@ -341,29 +352,28 @@ pub extern "C" fn app_init() {
         }
         sh.recalc();
     }
+    let (grid, formula) = (sheet.borrow().ui.grid, sheet.borrow().ui.formula);
 
     // A click selects the cell under the pointer.
     let sh = sheet.clone();
-    let click = tk::on(move |a| {
-        let x: i32 = a[0].parse().unwrap_or(0);
-        let y: i32 = a[1].parse().unwrap_or(0);
+    grid.bind(EventKind::ButtonPress, move |e| {
+        let (x, y) = (e.x(), e.y());
         if x < HW || y < HH { return; }
         let (col, row) = (((x - HW) / CW) as usize, ((y - HH) / RH) as usize);
         if col < COLS && row < ROWS {
             sh.borrow_mut().select(row * COLS + col);
         }
     });
-    tk::eval(&format!("bind .grid <Button-1> {{{click} %x %y}}"));
 
-    // Return, Down, and Up store the text and move. Escape drops the edit.
+    // Return, Down, Up, and Tab store the text and move. Escape drops the
+    // edit.
     for (key, dc, dr, store) in [("Return", 0, 1, true), ("Down", 0, 1, true), ("Up", 0, -1, true), ("Tab", 1, 0, true), ("Escape", 0, 0, false)] {
         let sh = sheet.clone();
-        let cmd = tk::on(move |_| {
+        formula.bind_key_only(key, move |_| {
             let mut sh = sh.borrow_mut();
             if store { sh.commit(); }
             sh.step(dc, dr);
         });
-        tk::eval(&format!("bind .bar.formula <{key}> {{{cmd}; break}}"));
     }
     sheet.borrow_mut().select(0);
 }

@@ -14,12 +14,13 @@ import (
 	"ztkdemo/tk"
 )
 
-var colors = []string{"#60a5fa", "#f87171", "#34d399", "#fbbf24", "#a78bfa"}
+var colors = []uint32{0x60a5fa, 0xf87171, 0x34d399, 0xfbbf24, 0xa78bfa}
 var tools = []string{"select", "rect", "oval", "line"}
 
 type shape struct {
 	id             int
 	kind           int // an index of tools: 1 rect, 2 oval, 3 line
+	item           tk.Item
 	x0, y0, x1, y1 int
 }
 
@@ -39,7 +40,11 @@ var (
 	drag   = noDrag
 	lastX  int // the last point of a move
 	lastY  int
-	itoa   = strconv.Itoa
+
+	canvas tk.Canvas
+	frame  tk.Item  // the frame of the selected shape
+	now    tk.Frame // shows the color of the next shape
+	status tk.Label
 )
 
 // hit is true when the point is on the shape.
@@ -67,45 +72,52 @@ func (s *shape) hit(px, py int) bool {
 	return dx*dx+dy*dy <= 25
 }
 
-func (s *shape) coords() string {
-	return itoa(s.x0) + " " + itoa(s.y0) + " " + itoa(s.x1) + " " + itoa(s.y1)
+// place moves the item to the corners of the shape.
+func (s *shape) place() {
+	s.item.SetCoords(float64(s.x0), float64(s.y0), float64(s.x1), float64(s.y1))
 }
 
 // show shows the frame of the selected shape and writes the status line.
 func show() {
-	script, what := "", "no selection"
+	what := "no selection"
 	if sel != nil {
 		l, r := min(sel.x0, sel.x1), max(sel.x0, sel.x1)
 		t, b := min(sel.y0, sel.y1), max(sel.y0, sel.y1)
-		script = ".c coords sel " + itoa(l-3) + " " + itoa(t-3) + " " + itoa(r+3) + " " + itoa(b+3) +
-			"\n.c itemconfigure sel -state normal\n.c raise sel\n"
-		what = "selected s" + itoa(sel.id) + " " + tools[sel.kind]
+		frame.SetCoords(float64(l-3), float64(t-3), float64(r+3), float64(b+3))
+		frame.SetState(tk.StateNormal)
+		frame.Raise()
+		what = "selected s" + strconv.Itoa(sel.id) + " " + tools[sel.kind]
 	} else {
-		script = ".c itemconfigure sel -state hidden\n"
+		frame.SetState(tk.StateHidden)
 	}
-	tk.Eval(script + ".status configure -text {tool " + tools[tool] + " | " + itoa(len(shapes)) + " shapes | " + what + "}")
+	status.SetText("tool " + tools[tool] + " | " + strconv.Itoa(len(shapes)) + " shapes | " + what)
 }
 
-func press(x, y int) {
-	tk.Eval("focus .c")
+func press(px, py int) {
+	canvas.Focus()
 	if tool == 0 {
 		sel, drag = nil, noDrag
 		for i := len(shapes) - 1; i >= 0; i-- {
-			if shapes[i].hit(x, y) {
-				sel, drag, lastX, lastY = shapes[i], moving, x, y
+			if shapes[i].hit(px, py) {
+				sel, drag, lastX, lastY = shapes[i], moving, px, py
 				break
 			}
 		}
 	} else {
-		sel = &shape{id: next, kind: tool, x0: x, y0: y, x1: x, y1: y}
-		next++
-		item, style := "line", "-width 3"
-		if tool == 1 {
-			item, style = "rectangle", "-outline #1e3a8a -width 2"
-		} else if tool == 2 {
-			item, style = "oval", "-outline #1e3a8a -width 2"
+		x, y := float64(px), float64(py)
+		fill, outline := tk.RGB(colors[color]), tk.RGB(0x1e3a8a)
+		var item tk.Item
+		switch tool {
+		case 1:
+			item = canvas.CreateRect(x, y, x, y, tk.ItemOpts{Fill: fill, Outline: outline, Width: 2})
+		case 2:
+			item = canvas.CreateOval(x, y, x, y, tk.ItemOpts{Fill: fill, Outline: outline, Width: 2})
+		default:
+			item = canvas.CreateLine([]float64{x, y, x, y}, tk.ItemOpts{Fill: fill, Width: 3})
 		}
-		tk.Eval(".c create " + item + " " + sel.coords() + " -fill " + colors[color] + " " + style + " -tags {shape s" + itoa(sel.id) + "}")
+		item.Configure(tk.ItemOpts{ID: "s" + strconv.Itoa(next)})
+		sel = &shape{id: next, kind: tool, item: item, x0: px, y0: py, x1: px, y1: py}
+		next++
 		shapes = append(shapes, sel)
 		drag = drawing
 	}
@@ -123,7 +135,7 @@ func motion(x, y int) {
 		sel.x0, sel.x1, sel.y0, sel.y1 = sel.x0+dx, sel.x1+dx, sel.y0+dy, sel.y1+dy
 		lastX, lastY = x, y
 	}
-	tk.Eval(".c coords s" + itoa(sel.id) + " " + sel.coords())
+	sel.place()
 	show()
 }
 
@@ -137,7 +149,7 @@ func release() {
 			// A rectangle and an ellipse keep the top left corner first.
 			sel.x0, sel.x1 = min(sel.x0, sel.x1), max(sel.x0, sel.x1)
 			sel.y0, sel.y1 = min(sel.y0, sel.y1), max(sel.y0, sel.y1)
-			tk.Eval(".c coords s" + itoa(sel.id) + " " + sel.coords())
+			sel.place()
 		}
 	}
 	drag = noDrag
@@ -153,7 +165,7 @@ func remove() {
 				break
 			}
 		}
-		tk.Eval(".c delete s" + itoa(sel.id))
+		sel.item.Delete()
 	}
 	sel = nil
 	show()
@@ -163,41 +175,44 @@ func remove() {
 func fill(i int) {
 	color = i
 	if sel != nil {
-		tk.Eval(".c itemconfigure s" + itoa(sel.id) + " -fill " + colors[i])
+		sel.item.SetFill(tk.RGB(colors[i]))
 	}
-	tk.Eval(".tools.now configure -background " + colors[i])
-}
-
-// point gives the two numbers of the arguments %x %y.
-func point(a []string) (int, int) {
-	x, _ := strconv.Atoi(a[0])
-	y, _ := strconv.Atoi(a[1])
-	return x, y
+	now.SetBackground(tk.RGB(colors[i]))
 }
 
 //go:wasmexport app_init
 func appInit() {
-	s := "wm title . Vector\nframe .tools\n"
+	root := tk.Root()
+	root.SetTitle("Vector")
+	bar := tk.NewFrame(root)
+	canvas = tk.NewCanvas(root, tk.Opts{ID: "canvas", Width: 600, Height: 380, Background: tk.RGB(0xffffff)})
+	canvas.SetInt(tk.OptHighlightthickness, 0)
+	canvas.SetInt(tk.OptBorderwidth, 0)
+	status = tk.NewLabel(root, tk.Opts{ID: "status", Anchor: tk.AnchorW})
+	now = tk.NewFrame(bar, tk.Opts{Width: 44, Height: 22, Background: tk.RGB(colors[0])})
+	frame = canvas.CreateRect(0, 0, 0, 0, tk.ItemOpts{ID: "sel", Outline: tk.RGB(0x2563eb), Dash: 4, State: tk.StateHidden})
+
 	for i, t := range tools {
-		cmd := tk.On(func([]string) { tool = i; show() })
-		s += "button .tools." + t + " -text " + t + " -command {" + cmd + "}\npack .tools." + t + " -side left -padx 2\n"
+		b := tk.NewButton(bar, tk.Opts{ID: t, Text: t, Command: func() { tool = i; show() }})
+		b.Pack(tk.Pack{Side: tk.SideLeft, PadX: 2})
 	}
-	del := tk.On(func([]string) { remove() })
-	s += "button .tools.delete -text delete -command {" + del + "}\npack .tools.delete -side left -padx 8\n"
+	del := tk.NewButton(bar, tk.Opts{ID: "delete", Text: "delete", Command: remove})
+	del.Pack(tk.Pack{Side: tk.SideLeft, PadX: 8})
 	for i, c := range colors {
-		cmd := tk.On(func([]string) { fill(i) })
-		w := ".tools.c" + itoa(i)
-		s += "frame " + w + " -width 22 -height 22 -background " + c + "\nbind " + w + " <Button-1> {" + cmd + "}\npack " + w + " -side left -padx 2\n"
+		swatch := tk.NewFrame(bar, tk.Opts{ID: "c" + strconv.Itoa(i), Width: 22, Height: 22, Background: tk.RGB(c)})
+		swatch.Pack(tk.Pack{Side: tk.SideLeft, PadX: 2})
+		swatch.Bind(tk.EventKindButtonPress, func(tk.Event) { fill(i) })
 	}
-	s += "frame .tools.now -width 44 -height 22 -background " + colors[0] + "\npack .tools.now -side right -padx 2\n"
-	s += "canvas .c -width 600 -height 380 -background white -highlightthickness 0 -borderwidth 0\n"
-	s += "label .status -anchor w\npack .tools -fill x -padx 6 -pady 6\npack .c -padx 6\npack .status -fill x -padx 6 -pady 4\n"
-	s += ".c create rectangle 0 0 0 0 -outline #2563eb -dash {4 3} -state hidden -tags sel\n"
-	s += "bind .c <ButtonPress-1> {" + tk.On(func(a []string) { press(point(a)) }) + " %x %y}\n"
-	s += "bind .c <B1-Motion> {" + tk.On(func(a []string) { motion(point(a)) }) + " %x %y}\n"
-	s += "bind .c <ButtonRelease-1> {" + tk.On(func([]string) { release() }) + "}\n"
-	s += "bind .c <Delete> {" + del + "}\nbind .c <BackSpace> {" + del + "}\n"
-	tk.Eval(s)
+	now.Pack(tk.Pack{Side: tk.SideRight, PadX: 2})
+	bar.Pack(tk.Pack{Fill: tk.FillX, PadX: 6, PadY: 6})
+	canvas.Pack(tk.Pack{PadX: 6})
+	status.Pack(tk.Pack{Fill: tk.FillX, PadX: 6, PadY: 4})
+
+	canvas.Bind(tk.EventKindButtonPress, func(e tk.Event) { press(e.X(), e.Y()) })
+	canvas.Bind(tk.EventKindButtonMotion, func(e tk.Event) { motion(e.X(), e.Y()) })
+	canvas.Bind(tk.EventKindButtonRelease, func(tk.Event) { release() })
+	canvas.BindKey("Delete", func(tk.Event) { remove() })
+	canvas.BindKey("BackSpace", func(tk.Event) { remove() })
 	show()
 }
 

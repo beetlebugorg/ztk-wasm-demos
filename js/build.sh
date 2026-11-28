@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds dist/js-APP.wasm for each app: QuickJS, host.c, tk.js, and the
-# script of the app in one module for wasm32-wasi.
+# Builds dist/js-APP.wasm for each app: QuickJS, host.c, raw.c, raw.js,
+# tk.js, and the script of the app in one module for wasm32-wasi.
 #
 # Needs zig (for `zig cc`), curl, tar, sha256sum, and python3. The first
 # run gets the source of QuickJS (quickjs-ng, MIT license) into
@@ -29,19 +29,20 @@ for src in quickjs libregexp libunicode cutils xsum; do
     [ -f "$BUILD/$src.o" ] || $CC -Dclock_gettime=demo_clock_gettime -c "quickjs/$src.c" -o "$BUILD/$src.o"
 done
 $CC -c host.c -o "$BUILD/host.o"
+$CC -c raw.c -o "$BUILD/raw.o"
 
-# Writes a C file with the texts of tk.js and of the app.
+# Writes a C file with two texts: raw.js and tk.js, and the app.
 embed() {
-    python3 -I - tk.js "$1" > "$BUILD/embed.c" <<'PY'
+    python3 -I - "$1" > "$BUILD/embed.c" <<'PY'
 import sys
-for name, path in (("tk_js", sys.argv[1]), ("app_js", sys.argv[2])):
-    data = open(path, "rb").read()
+for name, paths in (("tk_js", ["raw.js", "tk.js"]), ("app_js", [sys.argv[1]])):
+    data = b"".join(open(path, "rb").read() for path in paths)
     body = ",".join(str(b) for b in data)
     print(f"const char {name}[] = {{{body},0}};\nconst int {name}_len = {len(data)};")
 PY
 }
 
-for app in ${*:-hello sheet vector}; do
+for app in ${*:-hello sheet vector escape}; do
     [ -f "$app.js" ] || continue
     embed "$app.js"
     $CC -mexec-model=reactor -Wl,-z,stack-size=1048576 -Wl,--strip-all \

@@ -13,7 +13,7 @@ ZTK=${ZTK:-ztk}
 langs=${*:-rust go js}
 status=0
 for lang in $langs; do
-    for app in hello sheet vector; do
+    for app in hello sheet vector escape; do
         module=dist/$lang-$app.wasm
         if [ ! -f "$module" ]; then
             echo "skip $lang-$app: no $module (make $lang)"

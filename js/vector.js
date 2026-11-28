@@ -9,7 +9,7 @@
 const COLORS = ["#60a5fa", "#f87171", "#34d399", "#fbbf24", "#a78bfa"];
 const TOOLS = ["select", "rect", "oval", "line"];
 
-const shapes = [];  // from the bottom to the top: {id, kind, x0, y0, x1, y1}
+const shapes = [];  // from the bottom to the top: {id, kind, item, x0, y0, x1, y1}
 let sel = null;     // the selected shape
 let next = 1;
 let tool = "rect";
@@ -33,33 +33,35 @@ function hit(s, x, y) {
     return dx * dx + dy * dy <= 25;
 }
 
-const coords = (s) => `${s.x0} ${s.y0} ${s.x1} ${s.y1}`;
+// Moves the item to the corners of the shape.
+const place = (s) => s.item.setCoords(s.x0, s.y0, s.x1, s.y1);
 
 // Shows the frame of the selected shape and writes the status line.
 function show() {
-    let script = "", what = "no selection";
+    let what = "no selection";
     if (sel) {
         const l = Math.min(sel.x0, sel.x1), r = Math.max(sel.x0, sel.x1);
         const t = Math.min(sel.y0, sel.y1), b = Math.max(sel.y0, sel.y1);
-        script += `.c coords sel ${l - 3} ${t - 3} ${r + 3} ${b + 3}\n.c itemconfigure sel -state normal\n.c raise sel\n`;
+        frame.setCoords(l - 3, t - 3, r + 3, b + 3).configure({ state: "normal" }).raise();
         what = `selected s${sel.id} ${sel.kind}`;
     } else {
-        script += ".c itemconfigure sel -state hidden\n";
+        frame.configure({ state: "hidden" });
     }
-    script += `.status configure -text {tool ${tool} | ${shapes.length} shapes | ${what}}`;
-    tk.eval(script);
+    status.configure({ text: `tool ${tool} | ${shapes.length} shapes | ${what}` });
 }
 
 function press(x, y) {
-    tk.eval("focus .c");
+    canvas.focus();
     if (tool === "select") {
         sel = shapes.findLast((s) => hit(s, x, y)) ?? null;
         drag = sel ? [x, y] : null;
     } else {
-        sel = { id: next++, kind: tool, x0: x, y0: y, x1: x, y1: y };
-        const item = { rect: "rectangle", oval: "oval", line: "line" }[tool];
-        const style = tool === "line" ? "-width 3" : "-outline #1e3a8a -width 2";
-        tk.eval(`.c create ${item} ${coords(sel)} -fill ${COLORS[color]} ${style} -tags {shape s${sel.id}}`);
+        const fill = COLORS[color];
+        const item = tool === "rect" ? canvas.createRect(x, y, x, y, { fill, outline: "#1e3a8a", width: 2 })
+            : tool === "oval" ? canvas.createOval(x, y, x, y, { fill, outline: "#1e3a8a", width: 2 })
+            : canvas.createLine([x, y, x, y], { fill, width: 3 });
+        item.configure({ id: `s${next}` });
+        sel = { id: next++, kind: tool, item, x0: x, y0: y, x1: x, y1: y };
         shapes.push(sel);
         drag = "draw";
     }
@@ -77,7 +79,7 @@ function motion(x, y) {
         sel.y0 += dy; sel.y1 += dy;
         drag = [x, y];
     }
-    tk.eval(`.c coords s${sel.id} ${coords(sel)}`);
+    place(sel);
     show();
 }
 
@@ -90,7 +92,7 @@ function release() {
             // A rectangle and an ellipse keep the top left corner first.
             [sel.x0, sel.x1] = [Math.min(sel.x0, sel.x1), Math.max(sel.x0, sel.x1)];
             [sel.y0, sel.y1] = [Math.min(sel.y0, sel.y1), Math.max(sel.y0, sel.y1)];
-            tk.eval(`.c coords s${sel.id} ${coords(sel)}`);
+            place(sel);
         }
     }
     drag = null;
@@ -101,7 +103,7 @@ function release() {
 function remove() {
     if (sel) {
         shapes.splice(shapes.indexOf(sel), 1);
-        tk.eval(`.c delete s${sel.id}`);
+        sel.item.delete();
     }
     sel = null;
     show();
@@ -110,34 +112,36 @@ function remove() {
 // Sets the color of the next shape and of the selected shape.
 function fill(i) {
     color = i;
-    if (sel) tk.eval(`.c itemconfigure s${sel.id} -fill ${COLORS[i]}`);
-    tk.eval(`.tools.now configure -background ${COLORS[i]}`);
+    if (sel) sel.item.configure({ fill: COLORS[i] });
+    now.configure({ background: COLORS[i] });
 }
 
-let s = "wm title . Vector\nframe .tools\n";
+const root = tk.root.setTitle("Vector");
+const bar = new tk.Frame(root);
+const canvas = new tk.Canvas(root, { id: "canvas", width: 600, height: 380, background: "#ffffff", highlightthickness: 0, borderwidth: 0 });
+const status = new tk.Label(root, { id: "status", anchor: "w" });
+// Shows the color of the next shape.
+const now = new tk.Frame(bar, { width: 44, height: 22, background: COLORS[0] });
+// The frame of the selected shape.
+const frame = canvas.createRect(0, 0, 0, 0, { id: "sel", outline: "#2563eb", dash: 4, state: "hidden" });
+
 for (const t of TOOLS) {
-    const cmd = tk.on(() => { tool = t; show(); });
-    s += `button .tools.${t} -text ${t} -command {${cmd}}\npack .tools.${t} -side left -padx 2\n`;
+    new tk.Button(bar, { id: t, text: t, command: () => { tool = t; show(); } }).pack({ side: "left", padx: 2 });
 }
-const del = tk.on(remove);
-s += `button .tools.delete -text delete -command {${del}}\npack .tools.delete -side left -padx 8\n`;
+new tk.Button(bar, { id: "delete", text: "delete", command: remove }).pack({ side: "left", padx: 8 });
 COLORS.forEach((c, i) => {
-    const cmd = tk.on(() => fill(i));
-    s += `frame .tools.c${i} -width 22 -height 22 -background ${c}\nbind .tools.c${i} <Button-1> {${cmd}}\npack .tools.c${i} -side left -padx 2\n`;
+    new tk.Frame(bar, { id: `c${i}`, width: 22, height: 22, background: c })
+        .pack({ side: "left", padx: 2 })
+        .bind("button_press", () => fill(i));
 });
-s += `frame .tools.now -width 44 -height 22 -background ${COLORS[0]}
-pack .tools.now -side right -padx 2
-canvas .c -width 600 -height 380 -background white -highlightthickness 0 -borderwidth 0
-label .status -anchor w
-pack .tools -fill x -padx 6 -pady 6
-pack .c -padx 6
-pack .status -fill x -padx 6 -pady 4
-.c create rectangle 0 0 0 0 -outline #2563eb -dash {4 3} -state hidden -tags sel
-bind .c <ButtonPress-1> {${tk.on((x, y) => press(Number(x), Number(y)))} %x %y}
-bind .c <B1-Motion> {${tk.on((x, y) => motion(Number(x), Number(y)))} %x %y}
-bind .c <ButtonRelease-1> {${tk.on(release)}}
-bind .c <Delete> {${del}}
-bind .c <BackSpace> {${del}}
-`;
-tk.eval(s);
+now.pack({ side: "right", padx: 2 });
+bar.pack({ fill: "x", padx: 6, pady: 6 });
+canvas.pack({ padx: 6 });
+status.pack({ fill: "x", padx: 6, pady: 4 });
+
+canvas.bind("button_press", (e) => press(e.x, e.y));
+canvas.bind("button_motion", (e) => motion(e.x, e.y));
+canvas.bind("button_release", release);
+canvas.bindKey("Delete", remove);
+canvas.bindKey("BackSpace", remove);
 show();

@@ -5,8 +5,8 @@
 // The parser is a recursive descent parser that computes the value as it
 // reads. A cell name computes the value of that cell first. A mark for
 // each cell finds a cycle: a cell that is in progress gives #CYCLE. Each
-// edit computes each cell again, and the app sends a command only for a
-// cell whose text changed.
+// edit computes each cell again, and the app updates only the items of
+// the cells whose text changed.
 package main
 
 import (
@@ -46,6 +46,13 @@ var (
 	mark  [cols * rows]byte   // 0: not computed, 1: in progress, 2: done
 	shown [cols * rows]string // the text that the canvas shows
 	cur   int                 // the active cell
+
+	grid     tk.Canvas
+	cells    [cols * rows]tk.Item // the text item of each cell
+	sel      tk.Item              // the frame of the active cell
+	cellName tk.Label             // the name of the active cell
+	formula  tk.Entry             // the formula bar
+	status   tk.Label
 )
 
 func name(i int) string {
@@ -281,7 +288,6 @@ func compute(i int) value {
 // changed.
 func recalc() {
 	mark = [cols * rows]byte{}
-	var s strings.Builder
 	for i := 0; i < cols*rows; i++ {
 		v := compute(i)
 		str, right := v.str, v.kind == failure
@@ -292,39 +298,41 @@ func recalc() {
 			continue
 		}
 		col, row := i%cols, i/cols
-		x, y, anchor := hw+col*cw+6, hh+row*rh+rh/2, "w"
+		x, y, anchor := hw+col*cw+6, hh+row*rh+rh/2, tk.AnchorW
 		if right {
-			x, anchor = hw+(col+1)*cw-6, "e"
+			x, anchor = hw+(col+1)*cw-6, tk.AnchorE
 		}
-		fill := "#111827"
+		fill := tk.RGB(0x111827)
 		if v.kind == failure {
-			fill = "#dc2626"
+			fill = tk.RGB(0xdc2626)
 		}
-		tag := "t_" + name(i)
-		s.WriteString(".grid coords " + tag + " " + strconv.Itoa(x) + " " + strconv.Itoa(y) + "\n")
-		s.WriteString(".grid itemconfigure " + tag + " -anchor " + anchor + " -fill " + fill + " -text " + tk.Quote(str) + "\n")
+		cells[i].SetCoords(float64(x), float64(y))
+		cells[i].SetAnchor(anchor)
+		cells[i].SetFill(fill)
+		cells[i].SetText(str)
 		shown[i] = str
 	}
-	tk.Eval(s.String())
 }
 
 // selectCell makes a cell the active cell: it moves the frame, and puts
 // the text of the cell in the formula bar.
 func selectCell(i int) {
 	cur = i
-	x, y := hw+(i%cols)*cw, hh+(i/cols)*rh
-	tk.Eval(".grid coords sel " + strconv.Itoa(x) + " " + strconv.Itoa(y) + " " + strconv.Itoa(x+cw) + " " + strconv.Itoa(y+rh) + "\n" +
-		".bar.cell configure -text " + name(i) + "\n" +
-		".bar.formula delete 0 end\n.bar.formula insert 0 " + tk.Quote(raw[i]) + "\n" +
-		".bar.formula selection range 0 end\n.bar.formula icursor end\nfocus .bar.formula")
-	status := name(i) + " is empty"
+	x, y := float64(hw+(i%cols)*cw), float64(hh+(i/cols)*rh)
+	sel.SetCoords(x, y, x+cw, y+rh)
+	cellName.SetText(name(i))
+	formula.Set(raw[i])
+	formula.Select(0, -1)
+	formula.Cursor(-1)
+	formula.Focus()
+	line := name(i) + " is empty"
 	switch v := val[i]; v.kind {
 	case number:
-		status = name(i) + " = " + formatNum(v.num)
+		line = name(i) + " = " + formatNum(v.num)
 	case text, failure:
-		status = name(i) + " = " + v.str
+		line = name(i) + " = " + v.str
 	}
-	tk.Eval(".status configure -text " + tk.Quote(status))
+	status.SetText(line)
 }
 
 // step moves the active cell by a count of columns and rows.
@@ -334,36 +342,45 @@ func step(dc, dr int) {
 	selectCell(row*cols + col)
 }
 
-// build draws the grid, the headers, one text item for each cell, and the
-// frame of the active cell.
+// build makes the widgets: the formula bar, the canvas with the grid, the
+// headers, one text item for each cell, and the frame of the active cell.
 func build() {
-	w, h := strconv.Itoa(hw+cols*cw), strconv.Itoa(hh+rows*rh)
-	var s strings.Builder
-	s.WriteString("wm title . Spreadsheet\nframe .bar\nlabel .bar.cell -width 4 -text A1\nentry .bar.formula\n")
-	s.WriteString("pack .bar.cell -side left -padx 4\npack .bar.formula -side left -fill x -expand 1\n")
-	s.WriteString("canvas .grid -width " + w + " -height " + h + " -background white -highlightthickness 0\n")
-	s.WriteString("label .status -anchor w\npack .bar -fill x -padx 6 -pady 6\npack .grid -padx 6\npack .status -fill x -padx 6 -pady 4\n")
-	s.WriteString(".grid create rectangle 0 0 " + w + " " + strconv.Itoa(hh) + " -fill #f4f5f7 -outline {}\n")
-	s.WriteString(".grid create rectangle 0 0 " + strconv.Itoa(hw) + " " + h + " -fill #f4f5f7 -outline {}\n")
+	w, h := float64(hw+cols*cw), float64(hh+rows*rh)
+	header, line, headerText := tk.RGB(0xf4f5f7), tk.RGB(0xd5d9e0), tk.RGB(0x5b6472)
+	root := tk.Root()
+	root.SetTitle("Spreadsheet")
+	bar := tk.NewFrame(root)
+	cellName = tk.NewLabel(bar, tk.Opts{ID: "cell", Width: 4, Text: "A1"})
+	formula = tk.NewEntry(bar, tk.Opts{ID: "formula"})
+	cellName.Pack(tk.Pack{Side: tk.SideLeft, PadX: 4})
+	formula.Pack(tk.Pack{Side: tk.SideLeft, Fill: tk.FillX, Expand: true})
+	grid = tk.NewCanvas(root, tk.Opts{ID: "grid", Width: int(w), Height: int(h), Background: tk.RGB(0xffffff)})
+	grid.SetInt(tk.OptHighlightthickness, 0)
+	status = tk.NewLabel(root, tk.Opts{ID: "status", Anchor: tk.AnchorW})
+	bar.Pack(tk.Pack{Fill: tk.FillX, PadX: 6, PadY: 6})
+	grid.Pack(tk.Pack{PadX: 6})
+	status.Pack(tk.Pack{Fill: tk.FillX, PadX: 6, PadY: 4})
+
+	grid.CreateRect(0, 0, w, hh, tk.ItemOpts{Fill: header, Outline: tk.NoColor})
+	grid.CreateRect(0, 0, hw, h, tk.ItemOpts{Fill: header, Outline: tk.NoColor})
 	for c := 0; c <= cols; c++ {
-		x := strconv.Itoa(hw + c*cw)
-		s.WriteString(".grid create line " + x + " 0 " + x + " " + h + " -fill #d5d9e0\n")
+		x := float64(hw + c*cw)
+		grid.CreateLine([]float64{x, 0, x, h}, tk.ItemOpts{Fill: line})
 		if c < cols {
-			s.WriteString(".grid create text " + strconv.Itoa(hw+c*cw+cw/2) + " " + strconv.Itoa(hh/2) + " -text " + string(rune('A'+c)) + " -fill #5b6472\n")
+			grid.CreateText(x+cw/2, hh/2, string(rune('A'+c)), tk.ItemOpts{Fill: headerText})
 		}
 	}
 	for r := 0; r <= rows; r++ {
-		y := strconv.Itoa(hh + r*rh)
-		s.WriteString(".grid create line 0 " + y + " " + w + " " + y + " -fill #d5d9e0\n")
+		y := float64(hh + r*rh)
+		grid.CreateLine([]float64{0, y, w, y}, tk.ItemOpts{Fill: line})
 		if r < rows {
-			s.WriteString(".grid create text " + strconv.Itoa(hw/2) + " " + strconv.Itoa(hh+r*rh+rh/2) + " -text " + strconv.Itoa(r+1) + " -fill #5b6472\n")
+			grid.CreateText(hw/2, y+rh/2, strconv.Itoa(r+1), tk.ItemOpts{Fill: headerText})
 		}
 	}
-	for i := 0; i < cols*rows; i++ {
-		s.WriteString(".grid create text 0 0 -tags t_" + name(i) + "\n")
+	for i := range cells {
+		cells[i] = grid.CreateText(0, 0, "", tk.ItemOpts{ID: name(i)})
 	}
-	s.WriteString(".grid create rectangle 0 0 0 0 -outline #2563eb -width 2 -tags sel\n")
-	tk.Eval(s.String())
+	sel = grid.CreateRect(0, 0, 0, 0, tk.ItemOpts{ID: "sel", Outline: tk.RGB(0x2563eb), Width: 2})
 }
 
 //go:wasmexport app_init
@@ -384,9 +401,8 @@ func appInit() {
 	recalc()
 
 	// A click selects the cell under the pointer.
-	click := tk.On(func(a []string) {
-		x, _ := strconv.Atoi(a[0])
-		y, _ := strconv.Atoi(a[1])
+	grid.Bind(tk.EventKindButtonPress, func(e tk.Event) {
+		x, y := e.X(), e.Y()
 		if x < hw || y < hh {
 			return
 		}
@@ -395,7 +411,6 @@ func appInit() {
 			selectCell(row*cols + col)
 		}
 	})
-	tk.Eval("bind .grid <Button-1> {" + click + " %x %y}")
 
 	// Return, Down, Up, and Tab store the text and move. Escape drops
 	// the edit.
@@ -405,14 +420,13 @@ func appInit() {
 		store  bool
 	}{{"Return", 0, 1, true}, {"Down", 0, 1, true}, {"Up", 0, -1, true}, {"Tab", 1, 0, true}, {"Escape", 0, 0, false}}
 	for _, k := range keys {
-		cmd := tk.On(func(a []string) {
+		formula.BindKeyOnly(k.key, func(tk.Event) {
 			if k.store {
-				raw[cur] = tk.Eval(".bar.formula get")
+				raw[cur] = formula.Get()
 				recalc()
 			}
 			step(k.dc, k.dr)
 		})
-		tk.Eval("bind .bar.formula <" + k.key + "> {" + cmd + "; break}")
 	}
 	selectCell(0)
 }
