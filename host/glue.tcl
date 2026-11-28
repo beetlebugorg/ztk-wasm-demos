@@ -7,7 +7,7 @@
 namespace eval host::glue {}
 # The Tk name of each case of each enum.
 set host::enums {
-    opt {-text -width -height -background -foreground -fill -outline -anchor -state -justify -relief -orient -borderwidth -highlightthickness -padx -pady -from -to -resolution -value -show -wraplength -dash -textvariable -variable -length}
+    opt {-text -width -height -background -foreground -fill -outline -anchor -state -justify -relief -orient -borderwidth -highlightthickness -padx -pady -from -to -resolution -value -show -wraplength -dash -textvariable -variable -length -takefocus}
     anchor {center n ne e se s sw w nw}
     state {normal disabled hidden readonly active}
     justify {left center right}

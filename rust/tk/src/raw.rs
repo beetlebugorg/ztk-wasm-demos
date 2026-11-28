@@ -35,6 +35,7 @@ pub enum Opt {
     Textvariable = 23,
     Variable = 24,
     Length = 25,
+    Takefocus = 26,
 }
 
 #[repr(i32)]

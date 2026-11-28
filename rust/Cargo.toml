@@ -1,5 +1,5 @@
 [workspace]
-members = ["tk", "hello", "sheet", "vector", "escape"]
+members = ["tk", "hello", "sheet", "vector", "escape", "gallery"]
 resolver = "2"
 
 [profile.release]

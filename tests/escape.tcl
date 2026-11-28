@@ -14,4 +14,10 @@ set value "\\ \" \{ ; #"
 type $value
 click [w copy]
 check "a word with a backslash, a quote, and an open brace is one word" [[w out] cget -text] $value
+[w in] delete 0 end
+click [w in]
+set value [string repeat "long text " 40]
+type $value
+click [w copy]
+check "a result of 400 bytes is complete" [[w out] cget -text] $value
 finish

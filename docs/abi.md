@@ -43,7 +43,7 @@ The number of a case is its place in the list, from 0.
 
 | Enum | Cases |
 |---|---|
-| `opt` | `text`, `width`, `height`, `background`, `foreground`, `fill`, `outline`, `anchor`, `state`, `justify`, `relief`, `orient`, `borderwidth`, `highlightthickness`, `padx`, `pady`, `from`, `to`, `resolution`, `value`, `show`, `wraplength`, `dash`, `textvariable`, `variable`, `length` |
+| `opt` | `text`, `width`, `height`, `background`, `foreground`, `fill`, `outline`, `anchor`, `state`, `justify`, `relief`, `orient`, `borderwidth`, `highlightthickness`, `padx`, `pady`, `from`, `to`, `resolution`, `value`, `show`, `wraplength`, `dash`, `textvariable`, `variable`, `length`, `takefocus` |
 | `anchor` | `center`, `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw` |
 | `state` | `normal`, `disabled`, `hidden`, `readonly`, `active` |
 | `justify` | `left`, `center`, `right` |

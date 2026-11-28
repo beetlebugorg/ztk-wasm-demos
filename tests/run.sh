@@ -13,8 +13,10 @@ ZTK=${ZTK:-ztk}
 langs=${*:-rust go js}
 status=0
 for lang in $langs; do
-    for app in hello sheet vector escape; do
+    for app in hello sheet vector escape gallery; do
         module=dist/$lang-$app.wasm
+        # Only Rust has the gallery app.
+        [ "$app" = gallery ] && [ "$lang" != rust ] && continue
         if [ ! -f "$module" ]; then
             echo "skip $lang-$app: no $module (make $lang)"
             continue

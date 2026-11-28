@@ -62,7 +62,7 @@ interface tk {
         text, width, height, background, foreground, fill, outline,
         anchor, state, justify, relief, orient, borderwidth,
         highlightthickness, padx, pady, from, to, resolution, value, show,
-        wraplength, dash, textvariable, variable, length,
+        wraplength, dash, textvariable, variable, length, takefocus,
     }
 
     // The values of the option `anchor`, for set-int.

@@ -2,7 +2,7 @@
 //
 // The enums of tk.wit as objects.
 "use strict";
-const Opt = Object.freeze({ text: 0, width: 1, height: 2, background: 3, foreground: 4, fill: 5, outline: 6, anchor: 7, state: 8, justify: 9, relief: 10, orient: 11, borderwidth: 12, highlightthickness: 13, padx: 14, pady: 15, from: 16, to: 17, resolution: 18, value: 19, show: 20, wraplength: 21, dash: 22, textvariable: 23, variable: 24, length: 25 });
+const Opt = Object.freeze({ text: 0, width: 1, height: 2, background: 3, foreground: 4, fill: 5, outline: 6, anchor: 7, state: 8, justify: 9, relief: 10, orient: 11, borderwidth: 12, highlightthickness: 13, padx: 14, pady: 15, from: 16, to: 17, resolution: 18, value: 19, show: 20, wraplength: 21, dash: 22, textvariable: 23, variable: 24, length: 25, takefocus: 26 });
 const Anchor = Object.freeze({ center: 0, n: 1, ne: 2, e: 3, se: 4, s: 5, sw: 6, w: 7, nw: 8 });
 const State = Object.freeze({ normal: 0, disabled: 1, hidden: 2, readonly: 3, active: 4 });
 const Justify = Object.freeze({ left: 0, center: 1, right: 2 });

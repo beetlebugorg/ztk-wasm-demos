@@ -34,6 +34,7 @@ const (
 	OptTextvariable       Opt = 23
 	OptVariable           Opt = 24
 	OptLength             Opt = 25
+	OptTakefocus          Opt = 26
 )
 
 // Anchor is the enum `anchor` of tk.wit.

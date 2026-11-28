@@ -10,6 +10,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery"
+version = "0.1.0"
+dependencies = [
+ "tk",
+]
+
+[[package]]
 name = "hello"
 version = "0.1.0"
 dependencies = [

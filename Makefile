@@ -16,7 +16,7 @@ gen:
 rust:
 	cd rust && cargo build --release --target wasm32-unknown-unknown
 	mkdir -p dist
-	for app in hello sheet vector escape; do cp $(RUST_OUT)/$$app.wasm dist/rust-$$app.wasm; done
+	for app in hello sheet vector escape gallery; do cp $(RUST_OUT)/$$app.wasm dist/rust-$$app.wasm; done
 
 # The target wasm-unknown has no WASI import. The conservative collector
 # frees memory: the default of the target does not.
